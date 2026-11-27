@@ -1,0 +1,19 @@
+{
+  "name": "novel-reader",
+  "version": "0.1.0",
+  "private": true,
+  "description": "手機版小說閱讀器：搜尋書源 → 選書 → 抓取章節 → 離線閱讀",
+  "type": "module",
+  "scripts": {
+    "start": "node --use-system-ca server/index.js",
+    "dev": "node --use-system-ca --watch server/index.js",
+    "test": "node --test",
+    "build:catalog": "node --use-system-ca scripts/build-catalog.mjs"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}

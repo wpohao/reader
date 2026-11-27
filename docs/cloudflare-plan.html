@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小說閱讀器 · Cloudflare 上線計畫</title>
+<style>
+  :root {
+    --bg: #f6f3ec; --card: #fffdf8; --fg: #2d2a26; --muted: #7a7166; --border: #e4dccb;
+    --accent: #b5651d; --accent-soft: #f3e3cf; --ok: #2e7d4f; --ok-soft: #e2f1e7; --warn: #b4531a; --warn-soft: #fbe9dc;
+    --blue: #2f5f9e; --blue-soft: #e3ecf7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151412; --card: #1e1c19; --fg: #e8e2d8; --muted: #9c9284; --border: #34302a;
+      --accent: #e0954f; --accent-soft: #3a2a1b; --ok: #6cc08d; --ok-soft: #1c3326; --warn: #f0a070; --warn-soft: #3a2518;
+      --blue: #8db4ea; --blue-soft: #1b2a3d; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.7 system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 24px 18px 80px; }
+  header.hero { padding: 28px 0 8px; }
+  .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .08em; font-size: 13px; }
+  h1 { font-size: 30px; line-height: 1.3; margin: 6px 0 10px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+  h3 { font-size: 17px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); }
+  small, .small { font-size: 13px; }
+  code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-size: .9em;
+    background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; }
+  pre { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    overflow-x: auto; font: 13px/1.6 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  a { color: var(--blue); }
+
+  nav.toc { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--border);
+    display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+  nav.toc a { flex: none; text-decoration: none; color: var(--fg); font-size: 14px; padding: 4px 12px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin: 12px 0; }
+  .tldr { border-left: 5px solid var(--accent); }
+  .tldr ul { margin: 6px 0 0; padding-left: 20px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 680px) { .grid2 { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 700; }
+  tr:last-child td { border-bottom: none; }
+  td code { overflow-wrap: anywhere; }
+  @media (max-width: 600px) {
+    table { display: block; overflow-x: auto; }
+    th, td { padding: 8px 9px; }
+  }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.bad { background: var(--warn-soft); color: var(--warn); }
+  .pill.info { background: var(--blue-soft); color: var(--blue); }
+  .pill.rec { background: var(--accent); color: #fff; }
+
+  /* 架構圖 */
+  .diagram { width: 100%; height: auto; display: block; }
+  .diagram .box { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+  .diagram .box.hl { stroke: var(--accent); stroke-width: 2; }
+  .diagram .t { fill: var(--fg); font: 700 14px system-ui, sans-serif; }
+  .diagram .s { fill: var(--muted); font: 12px system-ui, sans-serif; }
+  .diagram .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#arr); }
+  .diagram .lbl { fill: var(--blue); font: 12px system-ui, sans-serif; }
+
+  /* 待辦清單 */
+  .progress { position: sticky; top: 52px; z-index: 4; background: var(--bg); padding: 8px 0 10px; }
+  .bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .phase { background: var(--card); border: 1px solid var(--border); border-radius: 14px; margin: 14px 0; overflow: hidden; }
+  .phase > summary { list-style: none; cursor: pointer; padding: 14px 18px; display: flex; gap: 12px; align-items: center; }
+  .phase > summary::-webkit-details-marker { display: none; }
+  .phase .num { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 800; }
+  .phase.done .num { background: var(--ok); color: #fff; }
+  .phase .ttl { flex: 1; }
+  .phase .ttl b { display: block; font-size: 17px; }
+  .phase .ttl span { color: var(--muted); font-size: 13px; }
+  .phase .cnt { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .phase .body { padding: 0 18px 16px 64px; }
+  @media (max-width: 600px) { .phase .body { padding-left: 18px; } }
+  .task { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px dashed var(--border); }
+  .task:first-of-type { border-top: none; }
+  .task input { margin-top: 5px; width: 18px; height: 18px; accent-color: var(--ok); flex: none; }
+  .task label { cursor: pointer; }
+  .task.checked label { color: var(--muted); text-decoration: line-through; }
+  .accept { margin-top: 10px; font-size: 14px; background: var(--ok-soft); color: var(--fg); border-radius: 10px; padding: 8px 12px; }
+  .accept b { color: var(--ok); }
+  .files { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .btn { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--fg); cursor: pointer; }
+  .q { border-left: 4px solid var(--blue); }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+  @media print {
+    nav.toc, .progress, .btn { display: none; }
+    .phase { break-inside: avoid; }
+    details.phase:not([open]) > .body { display: block; }
+    * { print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">NOVEL READER · DEPLOYMENT PLAN</div>
+  <h1>小說閱讀器 Cloudflare 上線計畫</h1>
+  <p class="muted">建立日期 2026-11-27 · 範圍：<code>Reader/</code> 專案 · 目標：手機與電腦共用同一個書架與閱讀進度，不再依賴本機開著的伺服器</p>
+</header>
+
+<nav class="toc">
+  <a href="#tldr">結論</a><a href="#now">現況</a><a href="#limits">關鍵限制</a><a href="#options">方案比較</a>
+  <a href="#arch">目標架構</a><a href="#plan">待辦清單</a><a href="#data">資料模型</a><a href="#sync">同步規則</a>
+  <a href="#cost">費用</a><a href="#risk">風險</a><a href="#decide">待你決定</a><a href="#cmd">指令備忘</a>
+</nav>
+
+<!-- ============ 結論 ============ -->
+<section id="tldr">
+  <div class="card tldr">
+    <b>一句話：</b>採用 <b>Cloudflare 免費方案</b>，把「找書、切章」這些重活搬到瀏覽器做；Cloudflare 只負責<b>放網頁</b>、<b>轉送古騰堡全文</b>、<b>存書架與進度</b>。
+    <ul>
+      <li>前端放 <b>Cloudflare Pages</b>（免費、靜態檔不計請求數）</li>
+      <li>後端用 <b>Pages Functions</b>（就是 Worker）：只有「全文代理」與「書架同步」兩組小 API</li>
+      <li>書架與進度存 <b>D1</b>（Cloudflare 的 SQLite 資料庫）</li>
+      <li>網站前面加 <b>Cloudflare Access</b>：只有你的 email 登得進來，同時拿來當「使用者是誰」</li>
+      <li>預估費用：<b>0 元</b>（個人使用遠低於免費額度）</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 現況 ============ -->
+<section id="now">
+  <h2>1. 現況（本機版，已完成）</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0">已有的功能</h3>
+      <ul>
+        <li>書源：古騰堡計畫（中文約 440 本、英文 6 萬多本）</li>
+        <li>分類瀏覽＋搜尋（書名、作者、書號）</li>
+        <li>自動切章（中英文多種格式，已驗證 20+ 本書）</li>
+        <li>閱讀器：字級、行距、背景、進度記憶、離線下載</li>
+        <li>匯入書單連結 <code>#/import?ids=…</code></li>
+        <li>自動化測試 11 項全部通過</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">目前的限制</h3>
+      <ul>
+        <li><b>書架存在各自的瀏覽器</b>：手機、電腦、不同瀏覽器之間互相看不到</li>
+        <li>電腦要開著 <code>npm start</code>，手機才能用；離開家裡 Wi-Fi 就連不到</li>
+        <li>清除瀏覽器資料，書架與進度就消失</li>
+        <li>iPhone Safari 對「未加到主畫面」的網站，7 天沒開會清掉本機資料</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 限制 ============ -->
+<section id="limits">
+  <h2>2. 關鍵限制：為什麼重活要搬到瀏覽器</h2>
+  <p>Cloudflare 免費方案每次請求只給 <b>10 毫秒 CPU 時間</b>（等網路回應的時間不算）。在本機實測現在伺服器做的事：</p>
+  <table>
+    <tr><th>工作</th><th>本機實測</th><th>免費方案（10ms）</th><th>處理方式</th></tr>
+    <tr><td>讀入書目 catalog.json（6.2MB）</td><td>45 ms</td><td><span class="pill bad">超過</span></td><td>書目改成靜態檔交給瀏覽器（brotli 壓縮後 <b>1.26MB</b>，下載一次就快取）</td></tr>
+    <tr><td>切章：Pride and Prejudice（0.8MB）</td><td>37 ms</td><td><span class="pill bad">超過</span></td><td rowspan="2">切章改在瀏覽器做（同一支 <code>splitText.js</code>，放進 Web Worker 避免畫面卡頓）</td></tr>
+    <tr><td>切章：War and Peace（3.3MB）</td><td>165 ms</td><td><span class="pill bad">超過</span></td></tr>
+    <tr><td>轉送古騰堡全文</td><td>幾乎不耗 CPU</td><td><span class="pill ok">可以</span></td><td>Worker 只負責轉送＋快取</td></tr>
+    <tr><td>讀寫書架、進度（D1）</td><td>幾乎不耗 CPU</td><td><span class="pill ok">可以</span></td><td>小量 SQL</td></tr>
+  </table>
+  <p class="small muted">※ 付費方案（Workers Paid，每月 5 美元）CPU 上限是 30 秒，現在的伺服器程式幾乎可以原封不動搬上去，見下一節方案 B。</p>
+</section>
+
+<!-- ============ 方案比較 ============ -->
+<section id="options">
+  <h2>3. 方案比較</h2>
+  <table>
+    <tr><th></th><th>方案 A：重活在瀏覽器 <span class="pill rec">建議</span></th><th>方案 B：付費方案，伺服器照舊</th></tr>
+    <tr><td>費用</td><td>0 元</td><td>每月 5 美元起</td></tr>
+    <tr><td>改動量</td><td>中：搜尋、切章搬到前端；伺服器變很薄</td><td>小：把 Node 的 http 路由改成 Worker 寫法，書目放 R2／KV</td></tr>
+    <tr><td>速度</td><td>找書、搜尋在手機上即時（不用等網路）</td><td>每次搜尋、翻頁都要問伺服器</td></tr>
+    <tr><td>離線</td><td>加入書架時整本切好存進手機，<b>整本書都能離線讀</b></td><td>只有讀過、下載過的章節能離線</td></tr>
+    <tr><td>手機負擔</td><td>第一次開大本書要切章（War and Peace 約 0.2～0.5 秒）＋書目 1.3MB 下載一次</td><td>幾乎沒有</td></tr>
+    <tr><td>本機開發</td><td><code>wrangler pages dev</code> 一套搞定</td><td>同左</td></tr>
+  </table>
+  <p>兩個方案的「書架同步」與「Access 存取控管」做法完全一樣。先做 A；若之後想要伺服器端功能（例如全文搜尋），再升級 B 不衝突。</p>
+</section>
+
+<!-- ============ 目標架構 ============ -->
+<section id="arch">
+  <h2>4. 目標架構（方案 A）</h2>
+  <div class="card">
+  <svg class="diagram" viewBox="0 0 860 400" role="img" aria-label="架構圖：手機與電腦經過 Cloudflare Access，連到 Pages 靜態檔、Functions API，API 再連 D1 與古騰堡">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+    <!-- devices -->
+    <rect class="box" x="10" y="40" width="225" height="130" rx="14"/>
+    <text class="t" x="40" y="70">📱 手機 / 💻 電腦</text>
+    <text class="s" x="28" y="94">瀏覽器（PWA）</text>
+    <text class="s" x="28" y="114">• 書目搜尋、分類（本機）</text>
+    <text class="s" x="28" y="134">• 切章（Web Worker）</text>
+    <text class="s" x="28" y="154">• IndexedDB：章節、書架快取</text>
+    <!-- access -->
+    <rect class="box" x="270" y="70" width="140" height="70" rx="14"/>
+    <text class="t" x="290" y="100">🔒 Access</text>
+    <text class="s" x="290" y="122">只放行你的 email</text>
+    <!-- pages -->
+    <rect class="box hl" x="470" y="20" width="200" height="80" rx="14"/>
+    <text class="t" x="490" y="50">Pages 靜態檔</text>
+    <text class="s" x="490" y="72">index.html / app.js</text>
+    <text class="s" x="490" y="90">catalog.json（1.3MB 壓縮）</text>
+    <!-- functions -->
+    <rect class="box hl" x="470" y="140" width="200" height="110" rx="14"/>
+    <text class="t" x="490" y="170">Pages Functions</text>
+    <text class="s" x="490" y="192">/api/text/:書號 → 轉送全文</text>
+    <text class="s" x="490" y="212">/api/library → 書架</text>
+    <text class="s" x="490" y="232">/api/progress → 進度</text>
+    <!-- d1 -->
+    <rect class="box" x="470" y="300" width="200" height="70" rx="14"/>
+    <text class="t" x="490" y="330">🗄 D1</text>
+    <text class="s" x="490" y="352">shelf / progress 兩張表</text>
+    <!-- gutenberg -->
+    <rect class="box" x="720" y="140" width="125" height="110" rx="14"/>
+    <text class="t" x="736" y="170">古騰堡</text>
+    <text class="s" x="736" y="192">官方站</text>
+    <text class="s" x="736" y="212">↳ PGLAF 鏡像</text>
+    <text class="s" x="736" y="232">（備援）</text>
+    <!-- lines -->
+    <path class="ln" d="M235 105 L268 105"/>
+    <path class="ln" d="M410 95 L468 62"/>
+    <path class="ln" d="M410 118 L468 190"/>
+    <path class="ln" d="M570 250 L570 298"/>
+    <path class="ln" d="M670 195 L718 195"/>
+    <text class="lbl" x="676" y="186">快取 30 天</text>
+    <text class="lbl" x="580" y="282">讀寫</text>
+  </svg>
+  </div>
+  <ul>
+    <li><b>Cloudflare 上不放任何書的內容</b>：全文只經過 Worker 轉送（Cache API 快取），切好的章節存在你的裝置裡。</li>
+    <li><b>同步的只有「書架清單＋進度」</b>，資料量很小（每本書一兩百 bytes）。各裝置的章節目錄由同一份全文、同一版切章規則算出來，結果一致，不需要同步。</li>
+    <li>本機的 <code>server/</code>（Node 版）上線後可保留給離線開發用，或直接移除。</li>
+  </ul>
+</section>
+
+<!-- ============ 待辦清單 ============ -->
+<section id="plan">
+  <h2>5. 待辦清單</h2>
+  <div class="progress">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+      <span id="ptext" class="small">完成 0 / 0</span>
+      <span><button class="btn" id="expand">全部展開</button> <button class="btn" id="reset">清除勾選</button></span>
+    </div>
+    <div class="bar"><span id="pbar"></span></div>
+  </div>
+  <p class="small muted">勾選狀態會記在這台電腦的瀏覽器裡（localStorage），重新開檔還在。</p>
+
+  <details class="phase" open data-phase="0">
+    <summary><span class="num">0</span><span class="ttl"><b>準備：GitHub 與 Cloudflare 帳號</b><span>約 0.5 天 · 不改程式</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p0-1"><label for="p0-1">你提供 GitHub repo 連結 → 把 <code>Reader/</code> 推上去（<code>.gitignore</code> 已排除 <code>node_modules/</code>、<code>.cache/</code>）</label></div>
+      <div class="task"><input type="checkbox" id="p0-2"><label for="p0-2">決定 repo 公開或私人（見「待你決定」）</label></div>
+      <div class="task"><input type="checkbox" id="p0-3"><label for="p0-3">註冊／登入 Cloudflare 帳號（免費方案即可）</label></div>
+      <div class="task"><input type="checkbox" id="p0-4"><label for="p0-4">專案加入 <code>wrangler</code>（Cloudflare 命令列工具）：<code>npm i -D wrangler</code>，<code>npx wrangler login</code></label></div>
+      <div class="task"><input type="checkbox" id="p0-5"><label for="p0-5">本機 Avast 會攔 HTTPS：執行 wrangler 前設 <code>NODE_OPTIONS=--use-system-ca</code></label></div>
+      <div class="accept"><b>完成標準：</b>GitHub 上看得到程式碼；<code>npx wrangler whoami</code> 顯示你的帳號。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="1">
+    <summary><span class="num">1</span><span class="ttl"><b>書目與找書搬到前端</b><span>約 1 天 · 改 public/</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p1-1"><label for="p1-1"><code>data/catalog.json</code> 改放 <code>public/data/</code>（靜態檔；Pages 單檔上限 25MB，夠用）</label></div>
+      <div class="task"><input type="checkbox" id="p1-2"><label for="p1-2">新增共用模組 <code>shared/catalog.js</code>：分類、分頁、搜尋排序（從 <code>server/sources/gutenberg/</code> 搬過來，前後端共用）</label></div>
+      <div class="task"><input type="checkbox" id="p1-3"><label for="p1-3">前端「找書」頁改成直接查本機書目，不再呼叫 <code>/api/browse</code>、<code>/api/search</code></label></div>
+      <div class="task"><input type="checkbox" id="p1-4"><label for="p1-4">Service Worker 快取書目檔；書目更新時換檔名（例如 <code>catalog.2026-11.json</code>）讓手機自動重抓</label></div>
+      <div class="files">影響檔案：public/app.js、public/sw.js、shared/catalog.js（新）、scripts/build-catalog.mjs</div>
+      <div class="accept"><b>完成標準：</b>伺服器關掉 API 後，找書頁的分類與搜尋仍正常；搜尋「Austen」第一筆仍是 Emma／Pride and Prejudice。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="2">
+    <summary><span class="num">2</span><span class="ttl"><b>切章搬到瀏覽器</b><span>約 1～1.5 天 · 改 public/ 與 shared/</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p2-1"><label for="p2-1"><code>server/core/splitText.js</code> 移到 <code>shared/</code>，前端與測試共用（純 JS，不用改邏輯）</label></div>
+      <div class="task"><input type="checkbox" id="p2-2"><label for="p2-2">新增 Web Worker <code>public/split-worker.js</code>：收全文 → 回傳章節，避免大書切章時畫面卡住</label></div>
+      <div class="task"><input type="checkbox" id="p2-3"><label for="p2-3">「加入書架」流程：下載全文 → 切章 → 目錄＋所有章節一次存進 IndexedDB（整本可離線）</label></div>
+      <div class="task"><input type="checkbox" id="p2-4"><label for="p2-4">原始全文也存一份在 IndexedDB；切章規則改版（<code>SPLIT_VERSION</code>）時直接重切，不必重新下載</label></div>
+      <div class="task"><input type="checkbox" id="p2-5"><label for="p2-5">現有 11 項測試改成測 <code>shared/splitText.js</code>，全部通過</label></div>
+      <div class="files">影響檔案：shared/splitText.js（搬移）、public/app.js、public/db.js、public/split-worker.js（新）、test/</div>
+      <div class="accept"><b>完成標準：</b>手機加入 War and Peace 時畫面不卡、365 章正確；開飛航模式仍能讀整本書。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="3">
+    <summary><span class="num">3</span><span class="ttl"><b>全文代理（Pages Function）</b><span>約 0.5 天 · 新增 functions/</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p3-1"><label for="p3-1">新增 <code>functions/api/text/[id].js</code>：只接受純數字書號，向 <code>www.gutenberg.org</code> 抓 <code>pg{id}.txt</code>，失敗改抓 <code>gutenberg.pglaf.org</code></label></div>
+      <div class="task"><input type="checkbox" id="p3-2"><label for="p3-2">用 Cache API 快取 30 天，同一本書不重複打擾古騰堡</label></div>
+      <div class="task"><input type="checkbox" id="p3-3"><label for="p3-3">檢查回應確實是古騰堡電子書（含「PROJECT GUTENBERG」字樣），否則回錯誤</label></div>
+      <div class="task"><input type="checkbox" id="p3-4"><label for="p3-4">本機用 <code>npx wrangler pages dev public</code> 測試</label></div>
+      <div class="files">影響檔案：functions/api/text/[id].js（新）、wrangler.toml（新）</div>
+      <div class="accept"><b>完成標準：</b><code>/api/text/55</code> 回傳綠野仙蹤全文；第二次請求從快取回應；<code>/api/text/abc</code> 回 400。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="4">
+    <summary><span class="num">4</span><span class="ttl"><b>部署到 Pages ＋ 加上 Access</b><span>約 0.5 天 · Cloudflare 後台設定</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p4-1"><label for="p4-1">Cloudflare Pages 連結 GitHub repo；輸出資料夾 <code>public</code>，Functions 自動偵測 <code>functions/</code></label></div>
+      <div class="task"><input type="checkbox" id="p4-2"><label for="p4-2">之後每次 push 到 main 自動部署；其他分支有預覽網址</label></div>
+      <div class="task"><input type="checkbox" id="p4-3"><label for="p4-3">Zero Trust → Access 建立應用程式，保護整個網址，政策：只允許你的 email（一次性驗證碼登入）</label></div>
+      <div class="task"><input type="checkbox" id="p4-4"><label for="p4-4">Function 驗證 Access 簽發的 JWT（<code>Cf-Access-Jwt-Assertion</code>），取出 email 當使用者 ID</label></div>
+      <div class="task"><input type="checkbox" id="p4-5"><label for="p4-5">手機用 4G（不連家裡 Wi-Fi）打開網址並「加到主畫面」</label></div>
+      <div class="accept"><b>完成標準：</b>用其他 email 打不開；你的手機在外面可以登入、找書、讀書。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="5">
+    <summary><span class="num">5</span><span class="ttl"><b>書架與進度同步（D1）</b><span>約 1.5～2 天 · functions/ ＋ public/</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p5-1"><label for="p5-1">建立 D1 資料庫 <code>reader</code>，套用 <code>migrations/0001_init.sql</code>（見「資料模型」）</label></div>
+      <div class="task"><input type="checkbox" id="p5-2"><label for="p5-2">API：<code>GET /api/library?since=</code>（拉差異）、<code>PUT /api/library</code>（批次上傳變更）</label></div>
+      <div class="task"><input type="checkbox" id="p5-3"><label for="p5-3">前端「本機優先」：先寫 IndexedDB，背景排隊上傳；開 App、切回前景時拉一次</label></div>
+      <div class="task"><input type="checkbox" id="p5-4"><label for="p5-4">另一台裝置拉到「新書」時，自動下載全文並切章（照第 2 階段流程）</label></div>
+      <div class="task"><input type="checkbox" id="p5-5"><label for="p5-5">刪除書用「墓碑」（<code>deleted=1</code>）同步，避免另一台又把它傳回來</label></div>
+      <div class="task"><input type="checkbox" id="p5-6"><label for="p5-6">離線時的變更留在佇列，恢復連線自動補傳</label></div>
+      <div class="files">影響檔案：functions/api/library.js（新）、migrations/0001_init.sql（新）、public/sync.js（新）、public/app.js、public/db.js</div>
+      <div class="accept"><b>完成標準：</b>電腦讀到第 5 章中段 → 手機打開，同一本書停在同一位置；手機刪書 → 電腦也消失；飛航模式讀完再連線，進度補上。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="6">
+    <summary><span class="num">6</span><span class="ttl"><b>舊資料搬家與收尾</b><span>約 0.5 天</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p6-1"><label for="p6-1">書架頁加「上傳本機書架到雲端」：把目前電腦／手機上的書（例如那 13 本英文入門書）合併上去</label></div>
+      <div class="task"><input type="checkbox" id="p6-2"><label for="p6-2">呼叫 <code>navigator.storage.persist()</code>，降低瀏覽器自動清資料的機率</label></div>
+      <div class="task"><input type="checkbox" id="p6-3"><label for="p6-3">README 更新：部署方式、本機開發、如何更新書目</label></div>
+      <div class="task"><input type="checkbox" id="p6-4"><label for="p6-4">決定 Node 版 <code>server/</code> 去留（保留當本機備援，或移除）</label></div>
+      <div class="accept"><b>完成標準：</b>兩台裝置書架一致；照 README 從零部署一次成功。</div>
+    </div>
+  </details>
+
+  <details class="phase" data-phase="7">
+    <summary><span class="num">7</span><span class="ttl"><b>之後可以再做（不在這次範圍）</b><span>選做</span></span><span class="cnt"></span></summary>
+    <div class="body">
+      <div class="task"><input type="checkbox" id="p7-1"><label for="p7-1">TXT／EPUB 匯入（檔案留在裝置內，只同步進度）</label></div>
+      <div class="task"><input type="checkbox" id="p7-2"><label for="p7-2">搜尋不到時顯示正版平台連結（番茄、起點…）</label></div>
+      <div class="task"><input type="checkbox" id="p7-3"><label for="p7-3">「英文入門」分類籤、閱讀統計（每天讀了幾分鐘）</label></div>
+      <div class="task"><input type="checkbox" id="p7-4"><label for="p7-4">自訂網域（例如 <code>read.你的網域</code>）</label></div>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 資料模型 ============ -->
+<section id="data">
+  <h2>6. 資料模型（D1）</h2>
+  <p>只存「書架清單」與「進度」，不存書的內容。每筆都有 <code>updated_at</code>（毫秒時間戳），同步時比較新舊。</p>
+<pre><code>-- migrations/0001_init.sql
+CREATE TABLE shelf (
+  user        TEXT    NOT NULL,           -- Access 登入的 email
+  book_id     TEXT    NOT NULL,           -- 'gutenberg|https://www.gutenberg.org/ebooks/55'
+  source_id   TEXT    NOT NULL,           -- 'gutenberg'
+  book_url    TEXT    NOT NULL,
+  title       TEXT,
+  author      TEXT,
+  added_at    INTEGER NOT NULL,
+  deleted     INTEGER NOT NULL DEFAULT 0, -- 墓碑：刪除也要同步
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (user, book_id)
+);
+
+CREATE TABLE progress (
+  user           TEXT    NOT NULL,
+  book_id        TEXT    NOT NULL,
+  chapter_index  INTEGER NOT NULL,
+  chapter_url    TEXT,                    -- 含切章版本（#v4.12），版本不同時用序號對應
+  ratio          REAL    NOT NULL DEFAULT 0, -- 章內捲動比例 0~1
+  updated_at     INTEGER NOT NULL,
+  PRIMARY KEY (user, book_id)
+);
+
+CREATE INDEX idx_shelf_user_updated    ON shelf(user, updated_at);
+CREATE INDEX idx_progress_user_updated ON progress(user, updated_at);</code></pre>
+</section>
+
+<!-- ============ 同步規則 ============ -->
+<section id="sync">
+  <h2>7. 同步規則</h2>
+  <table>
+    <tr><th>情境</th><th>做法</th></tr>
+    <tr><td>平常閱讀</td><td>進度先寫手機的 IndexedDB；停止捲動 2 秒後排入上傳佇列（不會每捲一下就打 API）</td></tr>
+    <tr><td>打開 App／切回前景</td><td><code>GET /api/library?since=上次同步時間</code>，只拉變更過的資料</td></tr>
+    <tr><td>兩台裝置都改了同一本的進度</td><td><b>以較新的 <code>updated_at</code> 為準</b>（最後寫入者勝）。個人使用很少同時在兩台讀，這樣最簡單</td></tr>
+    <tr><td>刪除書</td><td>標記 <code>deleted=1</code> 並同步；本機一併清掉章節快取</td></tr>
+    <tr><td>離線</td><td>變更留在佇列，下次連線補傳；伺服器端同樣比 <code>updated_at</code>，舊的不會蓋掉新的</td></tr>
+    <tr><td>切章規則改版</td><td>進度用 <code>chapter_index</code> 對應新目錄（版本號不同時以序號為準），與現在的「自動更新目錄」機制一致</td></tr>
+  </table>
+</section>
+
+<!-- ============ 費用 ============ -->
+<section id="cost">
+  <h2>8. 費用估算</h2>
+  <p class="small muted">下列為撰寫時（2026-11）所知的 Cloudflare 免費額度，實際以官方定價頁為準。</p>
+  <table>
+    <tr><th>服務</th><th>免費額度</th><th>這個專案大概用多少（1～2 人）</th></tr>
+    <tr><td>Pages 靜態檔</td><td>請求不限量</td><td>網頁、書目檔</td></tr>
+    <tr><td>Workers／Pages Functions</td><td>每天 10 萬次請求；每次 10ms CPU</td><td>每天數十～數百次（下載全文、同步）</td></tr>
+    <tr><td>D1</td><td>5GB 儲存；每天 500 萬列讀取、10 萬列寫入</td><td>幾百列；寫入每天幾十次</td></tr>
+    <tr><td>Access（Zero Trust）</td><td>50 位使用者以內免費</td><td>1～2 位</td></tr>
+    <tr><td>合計</td><td colspan="2"><b>0 元</b>。若改走方案 B 才需要 Workers Paid（每月 5 美元起）</td></tr>
+  </table>
+</section>
+
+<!-- ============ 風險 ============ -->
+<section id="risk">
+  <h2>9. 風險與對策</h2>
+  <table>
+    <tr><th>風險</th><th>影響</th><th>對策</th></tr>
+    <tr><td>古騰堡官方站維護（11/26 實際遇過 503）</td><td>新書下載失敗</td><td>自動改抓 PGLAF 鏡像；已下載的書不受影響</td></tr>
+    <tr><td>古騰堡不歡迎大量自動抓取</td><td>可能被擋</td><td>只在使用者加書時抓一次、Cloudflare 快取 30 天、不做批次爬取</td></tr>
+    <tr><td>Worker 被當成任意網址代理</td><td>被濫用、帳號風險</td><td>只接受純數字書號、只連古騰堡網域；整站在 Access 後面</td></tr>
+    <tr><td>手機切大本書較慢</td><td>加書時等待</td><td>Web Worker 背景處理＋進度提示；War and Peace 在電腦 165ms，手機估 0.5 秒內</td></tr>
+    <tr><td>iPhone Safari 清除網站資料</td><td>本機章節不見</td><td>書架與進度在 D1 有備份；加到主畫面＋<code>storage.persist()</code>；章節可重新下載</td></tr>
+    <tr><td>Access 登入過期（預設 24 小時）</td><td>PWA 突然要重新登入</td><td>Access 工作階段時間可調長（例如 1 個月）；離線閱讀不受影響</td></tr>
+    <tr><td>書目檔 1.3MB 首次載入</td><td>第一次開啟稍慢</td><td>Service Worker 快取，之後秒開；書目改版才重抓</td></tr>
+  </table>
+</section>
+
+<!-- ============ 待你決定 ============ -->
+<section id="decide">
+  <h2>10. 待你決定</h2>
+  <div class="card q"><b>① 方案 A（免費，重活在瀏覽器）還是 B（每月 5 美元，伺服器照舊）？</b><br><span class="muted">建議 A。</span></div>
+  <div class="card q"><b>② GitHub repo 公開還是私人？</b><br><span class="muted">程式碼與書目都是公開資料，公開也沒問題；私人則只有你看得到。Cloudflare Pages 兩種都能連。</span></div>
+  <div class="card q"><b>③ 網址用 Cloudflare 給的 <code>xxx.pages.dev</code>，還是自己的網域？</b><br><span class="muted">先用 pages.dev 就好，之後隨時可加。</span></div>
+  <div class="card q"><b>④ 除了你，還有誰會用？</b><br><span class="muted">決定 Access 白名單；每個 email 各自一個書架。</span></div>
+</section>
+
+<!-- ============ 指令備忘 ============ -->
+<section id="cmd">
+  <h2>11. 指令備忘</h2>
+<pre><code># 本機（Avast 環境要先設這個）
+export NODE_OPTIONS=--use-system-ca          # PowerShell：$env:NODE_OPTIONS="--use-system-ca"
+
+# 安裝與登入
+npm i -D wrangler
+npx wrangler login
+npx wrangler whoami
+
+# D1
+npx wrangler d1 create reader
+npx wrangler d1 migrations apply reader --local     # 本機
+npx wrangler d1 migrations apply reader --remote    # 線上
+
+# 本機模擬 Pages ＋ Functions ＋ D1
+npx wrangler pages dev public
+
+# 更新書目（古騰堡新書）
+npm run build:catalog
+
+# 測試
+npm test</code></pre>
+</section>
+
+<footer>
+  小說閱讀器 · Cloudflare 上線計畫 · 2026-11-27 · 本頁為單一 HTML 檔，可直接用瀏覽器開啟或列印
+</footer>
+
+</div>
+
+<script>
+  // 待辦勾選：存在 localStorage，並更新各階段與整體進度
+  const KEY = 'reader-cf-plan-v1';
+  const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const boxes = [...document.querySelectorAll('.task input[type=checkbox]')];
+
+  function refresh() {
+    let done = 0;
+    boxes.forEach((b) => {
+      b.closest('.task').classList.toggle('checked', b.checked);
+      if (b.checked) done++;
+    });
+    document.querySelectorAll('.phase').forEach((ph) => {
+      const bs = [...ph.querySelectorAll('.task input')];
+      const d = bs.filter((b) => b.checked).length;
+      ph.querySelector('.cnt').textContent = `${d} / ${bs.length}`;
+      ph.classList.toggle('done', bs.length > 0 && d === bs.length);
+    });
+    document.getElementById('ptext').textContent = `完成 ${done} / ${boxes.length}`;
+    document.getElementById('pbar').style.width = (boxes.length ? (done / boxes.length) * 100 : 0) + '%';
+  }
+
+  boxes.forEach((b) => {
+    b.checked = !!state[b.id];
+    b.addEventListener('change', () => {
+      state[b.id] = b.checked;
+      localStorage.setItem(KEY, JSON.stringify(state));
+      refresh();
+    });
+  });
+
+  let expanded = false;
+  document.getElementById('expand').onclick = (e) => {
+    expanded = !expanded;
+    document.querySelectorAll('.phase').forEach((p) => (p.open = expanded));
+    e.target.textContent = expanded ? '全部收合' : '全部展開';
+  };
+  document.getElementById('reset').onclick = (e) => {
+    if (!e.target.dataset.armed) {
+      e.target.dataset.armed = '1';
+      e.target.textContent = '再按一次確認';
+      setTimeout(() => { delete e.target.dataset.armed; e.target.textContent = '清除勾選'; }, 3000);
+      return;
+    }
+    boxes.forEach((b) => { b.checked = false; state[b.id] = false; });
+    localStorage.setItem(KEY, JSON.stringify(state));
+    delete e.target.dataset.armed;
+    e.target.textContent = '清除勾選';
+    refresh();
+  };
+
+  refresh();
+</script>
+</body>
+</html>

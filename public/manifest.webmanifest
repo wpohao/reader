@@ -1,0 +1,11 @@
+{
+  "name": "小說閱讀器",
+  "short_name": "閱讀器",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4ecd8",
+  "theme_color": "#f4ecd8",
+  "lang": "zh-Hant",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
